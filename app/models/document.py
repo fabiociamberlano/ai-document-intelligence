@@ -7,6 +7,7 @@ from sqlalchemy import (
     BigInteger,
     DateTime,
     ForeignKey,
+    Integer,
     String,
     Text,
     func,
@@ -22,24 +23,15 @@ from app.models.document_status import (
     DocumentStatus,
 )
 
-from sqlalchemy import (
-    BigInteger,
-    DateTime,
-    ForeignKey,
-    Integer,
-    String,
-    Text,
-    func,
-)
-
 
 if TYPE_CHECKING:
-
+    from app.models.document_chunk import (
+        DocumentChunk,
+    )
     from app.models.user import User
 
 
 class Document(Base):
-
     __tablename__ = "documents"
 
     id: Mapped[int] = mapped_column(
@@ -68,9 +60,11 @@ class Document(Base):
         )
     )
 
-    content_type: Mapped[str] = mapped_column(
-        String(100),
-        nullable=False,
+    content_type: Mapped[str] = (
+        mapped_column(
+            String(100),
+            nullable=False,
+        )
     )
 
     size_bytes: Mapped[int] = mapped_column(
@@ -81,13 +75,38 @@ class Document(Base):
     status: Mapped[str] = mapped_column(
         String(20),
         nullable=False,
-        default=DocumentStatus.UPLOADED.value,
+        default=(
+            DocumentStatus
+            .UPLOADED
+            .value
+        ),
     )
 
     error_message: Mapped[
         str | None
     ] = mapped_column(
         Text,
+        nullable=True,
+    )
+
+    page_count: Mapped[
+        int | None
+    ] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+
+    extracted_text: Mapped[
+        str | None
+    ] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    processed_at: Mapped[
+        datetime | None
+    ] = mapped_column(
+        DateTime(timezone=True),
         nullable=True,
     )
 
@@ -112,25 +131,10 @@ class Document(Base):
         back_populates="documents"
     )
 
-    page_count: Mapped[
-        int | None
-    ] = mapped_column(
-        Integer,
-        nullable=True,
-    )
-
-
-    extracted_text: Mapped[
-        str | None
-    ] = mapped_column(
-        Text,
-        nullable=True,
-    )
-
-
-    processed_at: Mapped[
-        datetime | None
-    ] = mapped_column(
-        DateTime(timezone=True),
-        nullable=True,
+    chunks: Mapped[
+        list["DocumentChunk"]
+    ] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )

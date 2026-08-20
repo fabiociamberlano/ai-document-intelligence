@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Field,
 )
 
 from app.models.document_status import (
@@ -22,9 +23,45 @@ class DocumentRead(BaseModel):
     size_bytes: int
     status: DocumentStatus
     error_message: str | None
-
     page_count: int | None
-
     created_at: datetime
     updated_at: datetime
     processed_at: datetime | None
+
+
+class DocumentSearchRequest(
+    BaseModel
+):
+
+    query: str = Field(
+        min_length=1,
+        max_length=1000,
+    )
+
+    top_k: int = Field(
+        default=3,
+        ge=1,
+        le=10,
+    )
+
+
+class DocumentSearchResultRead(
+    BaseModel
+):
+
+    chunk_index: int
+    page_number: int | None
+    content: str
+    similarity: float
+
+
+class DocumentSearchResponse(
+    BaseModel
+):
+
+    document_id: int
+    query: str
+
+    results: list[
+        DocumentSearchResultRead
+    ]

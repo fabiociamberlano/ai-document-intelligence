@@ -1,6 +1,4 @@
-from collections.abc import (
-    AsyncGenerator,
-)
+from collections.abc import AsyncGenerator
 
 from sqlalchemy import URL
 from sqlalchemy.ext.asyncio import (
@@ -35,10 +33,14 @@ AsyncSessionLocal = async_sessionmaker(
 )
 
 
-async def get_db() -> AsyncGenerator[
+async def get_db(
+) -> AsyncGenerator[
     AsyncSession,
     None,
 ]:
 
-    async with AsyncSessionLocal() as session:
+    async with (
+        AsyncSessionLocal()
+        as session
+    ):
         yield session

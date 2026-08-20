@@ -3,15 +3,15 @@ from pathlib import Path
 from pypdf import PdfReader
 
 
-def extract_pdf_text(
+def extract_pdf_pages(
     file_path: Path,
-) -> tuple[str, int]:
+) -> list[str]:
 
     reader = PdfReader(
         str(file_path)
     )
 
-    pages_text: list[str] = []
+    pages: list[str] = []
 
     for page in reader.pages:
 
@@ -20,17 +20,28 @@ def extract_pdf_text(
             or ""
         )
 
-        pages_text.append(
+        pages.append(
             text.strip()
         )
 
+    return pages
+
+
+def extract_pdf_text(
+    file_path: Path,
+) -> tuple[str, int]:
+
+    pages = extract_pdf_pages(
+        file_path
+    )
+
     full_text = "\n\n".join(
         text
-        for text in pages_text
+        for text in pages
         if text
     )
 
     return (
         full_text,
-        len(reader.pages),
+        len(pages),
     )
