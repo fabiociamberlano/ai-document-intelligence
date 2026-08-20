@@ -22,5 +22,9 @@ class DocumentRead(BaseModel):
     size_bytes: int
     status: DocumentStatus
     error_message: str | None
+
+    page_count: int | None
+
     created_at: datetime
     updated_at: datetime
+    processed_at: datetime | None

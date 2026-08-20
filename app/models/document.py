@@ -22,6 +22,16 @@ from app.models.document_status import (
     DocumentStatus,
 )
 
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    func,
+)
+
 
 if TYPE_CHECKING:
 
@@ -100,4 +110,27 @@ class Document(Base):
 
     owner: Mapped["User"] = relationship(
         back_populates="documents"
+    )
+
+    page_count: Mapped[
+        int | None
+    ] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+
+
+    extracted_text: Mapped[
+        str | None
+    ] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+
+    processed_at: Mapped[
+        datetime | None
+    ] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
     )

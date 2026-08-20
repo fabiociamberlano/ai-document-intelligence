@@ -24,6 +24,10 @@ class Settings(BaseSettings):
 
     max_upload_size_mb: int = 20
 
+    redis_url: str = "redis://localhost:6379/0"
+
+    celery_task_always_eager: bool = False
+
     @property
     def max_upload_size_bytes(self) -> int:
 

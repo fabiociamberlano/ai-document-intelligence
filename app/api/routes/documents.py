@@ -32,6 +32,16 @@ from app.services.document_service import (
     list_documents,
 )
 
+from app.tasks.document_tasks import (
+    process_document_task,
+)
+
+from app.core.config import settings
+
+from app.services.document_processing_service import (
+    process_document,
+)
+
 
 router = APIRouter(
     prefix="/documents",
@@ -65,11 +75,26 @@ async def upload_document(
 
     try:
 
-        return await create_document(
+        document = await create_document(
             db,
             file,
             current_user,
         )
+
+        if settings.celery_task_always_eager:
+
+            await process_document(
+                db,
+                document.id,
+            )
+
+        else:
+
+            process_document_task.delay(
+                document.id
+            )
+
+        return document
 
     except DocumentTooLargeError as error:
 
