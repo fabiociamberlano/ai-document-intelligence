@@ -28,6 +28,19 @@ class Settings(BaseSettings):
 
     celery_task_always_eager: bool = False
 
+    embedding_model: str = (
+        "sentence-transformers/"
+        "paraphrase-multilingual-MiniLM-L12-v2"
+    )
+
+    embedding_device: str = "cpu"
+
+    embedding_dimensions: int = 384
+
+    chunk_size_tokens: int = 100
+
+    chunk_overlap_tokens: int = 20
+
     @property
     def max_upload_size_bytes(self) -> int:
 
