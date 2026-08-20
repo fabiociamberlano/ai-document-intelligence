@@ -1,0 +1,26 @@
+from datetime import datetime
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+)
+
+from app.models.document_status import (
+    DocumentStatus,
+)
+
+
+class DocumentRead(BaseModel):
+
+    model_config = ConfigDict(
+        from_attributes=True
+    )
+
+    id: int
+    filename: str
+    content_type: str
+    size_bytes: int
+    status: DocumentStatus
+    error_message: str | None
+    created_at: datetime
+    updated_at: datetime
