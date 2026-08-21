@@ -24,13 +24,16 @@ class Settings(BaseSettings):
 
     max_upload_size_mb: int = 20
 
-    redis_url: str = "redis://localhost:6379/0"
+    redis_url: str = (
+        "redis://localhost:6379/0"
+    )
 
     celery_task_always_eager: bool = False
 
     embedding_model: str = (
         "sentence-transformers/"
-        "paraphrase-multilingual-MiniLM-L12-v2"
+        "paraphrase-multilingual-"
+        "MiniLM-L12-v2"
     )
 
     embedding_device: str = "cpu"
@@ -41,8 +44,20 @@ class Settings(BaseSettings):
 
     chunk_overlap_tokens: int = 20
 
+    llm_model: str = (
+        "Qwen/Qwen2.5-0.5B-Instruct"
+    )
+
+    llm_device: str = "cpu"
+
+    llm_max_new_tokens: int = 256
+
+    rag_top_k: int = 5
+
     @property
-    def max_upload_size_bytes(self) -> int:
+    def max_upload_size_bytes(
+        self,
+    ) -> int:
 
         return (
             self.max_upload_size_mb

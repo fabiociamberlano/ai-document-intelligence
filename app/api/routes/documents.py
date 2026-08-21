@@ -25,6 +25,8 @@ from app.models.document_status import (
 )
 from app.models.user import User
 from app.schemas.document import (
+    DocumentAskRequest,
+    DocumentAskResponse,
     DocumentRead,
     DocumentSearchRequest,
     DocumentSearchResponse,
@@ -37,6 +39,9 @@ from app.services.document_service import (
     delete_document,
     get_document,
     list_documents,
+)
+from app.services.rag_service import (
+    answer_document_question,
 )
 from app.services.vector_search_service import (
     search_document_chunks,
@@ -205,6 +210,87 @@ async def search_document(
                 ),
             }
             for result in results
+        ],
+    )
+
+
+@router.post(
+    "/{document_id}/ask",
+    response_model=(
+        DocumentAskResponse
+    ),
+)
+async def ask_document(
+    document_id: int,
+    data: DocumentAskRequest,
+    db: AsyncSession = Depends(
+        get_db
+    ),
+    current_user: User = Depends(
+        get_current_user
+    ),
+) -> DocumentAskResponse:
+
+    document = await get_document(
+        db,
+        document_id,
+        current_user.id,
+    )
+
+    if document is None:
+
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail="Document not found",
+        )
+
+    if (
+        document.status
+        != DocumentStatus.READY.value
+    ):
+
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
+            detail=(
+                "Document is not ready "
+                "for question answering"
+            ),
+        )
+
+    rag_answer = (
+        await answer_document_question(
+            db=db,
+            document_id=document.id,
+            question=data.question,
+            top_k=data.top_k,
+        )
+    )
+
+    return DocumentAskResponse(
+        document_id=document.id,
+        question=data.question,
+        answer=rag_answer.answer,
+        sources=[
+            {
+                "chunk_index": (
+                    source.chunk_index
+                ),
+                "page_number": (
+                    source.page_number
+                ),
+                "content": (
+                    source.content
+                ),
+                "similarity": (
+                    source.similarity
+                ),
+            }
+            for source
+            in rag_answer.sources
         ],
     )
 
