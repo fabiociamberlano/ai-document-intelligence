@@ -1,0 +1,144 @@
+services:
+
+  db:
+    image: pgvector/pgvector:0.8.6-pg18-bookworm
+
+    env_file:
+      - .env.docker
+
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/001-vector.sql:ro
+
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+    restart: unless-stopped
+
+
+  redis:
+    image: redis:8-alpine
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "redis-cli",
+          "ping"
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+    restart: unless-stopped
+
+
+  migrate:
+    build:
+      context: .
+
+    env_file:
+      - .env.docker
+
+    command:
+      [
+        "alembic",
+        "upgrade",
+        "head"
+      ]
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    restart: "no"
+
+
+  api:
+    build:
+      context: .
+
+    env_file:
+      - .env.docker
+
+    ports:
+      - "8000:8000"
+
+    volumes:
+      - document_storage:/app/storage/documents
+      - huggingface_cache:/models/huggingface
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+      redis:
+        condition: service_healthy
+
+      migrate:
+        condition: service_completed_successfully
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=2)"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+    restart: unless-stopped
+
+
+  worker:
+    build:
+      context: .
+
+    env_file:
+      - .env.docker
+
+    command:
+      [
+        "celery",
+        "-A",
+        "app.worker.celery_app.celery_app",
+        "worker",
+        "--loglevel=INFO",
+        "--concurrency=1"
+      ]
+
+    volumes:
+      - document_storage:/app/storage/documents
+      - huggingface_cache:/models/huggingface
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+      redis:
+        condition: service_healthy
+
+      migrate:
+        condition: service_completed_successfully
+
+    restart: unless-stopped
+
+
+volumes:
+
+  postgres_data:
+
+  document_storage:
+
+  huggingface_cache:

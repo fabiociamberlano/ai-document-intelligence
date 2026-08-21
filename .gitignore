@@ -1,15 +1,25 @@
 # Python
 __pycache__/
 *.py[cod]
+*.pyd
 
-# Virtual environment
+# Virtual environments
 .venv/
-
-# Environment variables
-.env
+venv/
 
 # Testing
 .pytest_cache/
+.coverage
+htmlcov/
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env.docker.example
+
+# Application storage
+storage/
 
 # IDE
 .vscode/
@@ -17,9 +27,4 @@ __pycache__/
 
 # OS
 .DS_Store
-
-# Logs
-*.log
-
-# Uploaded documents
-storage/
+Thumbs.db

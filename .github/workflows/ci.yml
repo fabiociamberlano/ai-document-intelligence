@@ -1,0 +1,284 @@
+name: CI
+
+
+on:
+
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+
+permissions:
+  contents: read
+
+
+jobs:
+
+  tests:
+
+    name: Python Tests
+
+    runs-on: ubuntu-latest
+
+    env:
+
+      POSTGRES_DB: ai_document_intelligence
+      POSTGRES_USER: ai_document_user
+      POSTGRES_PASSWORD: test-password
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: 5432
+
+      JWT_SECRET_KEY: test-jwt-secret-key-for-ci-only
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 30
+
+      DOCUMENT_STORAGE_PATH: storage/test-documents
+      MAX_UPLOAD_SIZE_MB: 20
+
+      REDIS_URL: redis://localhost:6379/0
+      CELERY_TASK_ALWAYS_EAGER: "True"
+
+      EMBEDDING_MODEL: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+      EMBEDDING_DEVICE: cpu
+      EMBEDDING_DIMENSIONS: 384
+
+      CHUNK_SIZE_TOKENS: 100
+      CHUNK_OVERLAP_TOKENS: 20
+
+      LLM_MODEL: Qwen/Qwen2.5-0.5B-Instruct
+      LLM_DEVICE: cpu
+      LLM_MAX_NEW_TOKENS: 256
+
+      RAG_TOP_K: 5
+
+      LOG_LEVEL: INFO
+
+
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+
+      - name: Run tests
+        run: |
+          pytest -q
+
+
+  docker-integration:
+
+    name: Docker Integration
+
+    runs-on: ubuntu-latest
+
+    needs:
+      - tests
+
+
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+
+      - name: Create Docker environment
+        run: |
+          cat > .env.docker <<'EOF'
+          POSTGRES_DB=ai_document_intelligence
+          POSTGRES_USER=ai_document_user
+          POSTGRES_PASSWORD=docker-ci-password
+          POSTGRES_HOST=db
+          POSTGRES_PORT=5432
+
+          JWT_SECRET_KEY=docker-ci-jwt-secret-key
+          JWT_ALGORITHM=HS256
+          ACCESS_TOKEN_EXPIRE_MINUTES=30
+
+          DOCUMENT_STORAGE_PATH=/app/storage/documents
+          MAX_UPLOAD_SIZE_MB=20
+
+          REDIS_URL=redis://redis:6379/0
+          CELERY_TASK_ALWAYS_EAGER=False
+
+          EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+          EMBEDDING_DEVICE=cpu
+          EMBEDDING_DIMENSIONS=384
+
+          CHUNK_SIZE_TOKENS=100
+          CHUNK_OVERLAP_TOKENS=20
+
+          LLM_MODEL=Qwen/Qwen2.5-0.5B-Instruct
+          LLM_DEVICE=cpu
+          LLM_MAX_NEW_TOKENS=256
+
+          RAG_TOP_K=5
+
+          LOG_LEVEL=INFO
+          EOF
+
+
+      - name: Validate Compose
+        run: |
+          docker compose \
+            --env-file .env.docker \
+            config
+
+
+      - name: Build containers
+        run: |
+          docker compose \
+            --env-file .env.docker \
+            build
+
+
+      - name: Start stack
+        run: |
+          docker compose \
+            --env-file .env.docker \
+            up -d
+
+
+      - name: Wait for API
+        run: |
+          for i in {1..60}; do
+
+            if curl \
+              --fail \
+              --silent \
+              http://127.0.0.1:8000/api/health
+            then
+
+              echo
+              echo "API is healthy"
+              exit 0
+
+            fi
+
+            sleep 5
+
+          done
+
+          echo "API did not become healthy"
+
+          docker compose \
+            --env-file .env.docker \
+            ps
+
+          exit 1
+
+
+      - name: Check API health
+        run: |
+          curl \
+            --fail \
+            http://127.0.0.1:8000/api/health
+
+
+      - name: Check Alembic
+        run: |
+          docker compose \
+            --env-file .env.docker \
+            exec -T api \
+            alembic current
+
+
+      - name: Check pgvector extension
+        run: |
+          docker compose \
+            --env-file .env.docker \
+            exec -T db \
+            psql \
+            -U ai_document_user \
+            -d ai_document_intelligence \
+            -tAc \
+            "SELECT extversion
+             FROM pg_extension
+             WHERE extname = 'vector';" \
+          | grep -E ".+"
+
+
+      - name: Check vector dimensions
+        run: |
+          docker compose \
+            --env-file .env.docker \
+            exec -T db \
+            psql \
+            -U ai_document_user \
+            -d ai_document_intelligence \
+            -tAc \
+            "SELECT format_type(
+                a.atttypid,
+                a.atttypmod
+             )
+             FROM pg_attribute a
+             JOIN pg_class c
+               ON a.attrelid = c.oid
+             WHERE c.relname = 'document_chunks'
+               AND a.attname = 'embedding';" \
+          | grep "vector(384)"
+
+
+      - name: Check Celery worker
+        run: |
+          docker compose \
+            --env-file .env.docker \
+            exec -T api \
+            celery \
+            -A app.worker.celery_app.celery_app \
+            inspect ping \
+            --timeout=10 \
+          | grep "pong"
+
+
+      - name: Check document task registration
+        run: |
+          docker compose \
+            --env-file .env.docker \
+            exec -T api \
+            celery \
+            -A app.worker.celery_app.celery_app \
+            inspect registered \
+            --timeout=10 \
+          | grep "process_document"
+
+
+      - name: Run tests inside container
+        run: |
+          docker compose \
+            --env-file .env.docker \
+            exec -T api \
+            pytest -q
+
+
+      - name: Show logs on failure
+        if: failure()
+        run: |
+          docker compose \
+            --env-file .env.docker \
+            logs \
+            --no-color
+
+
+      - name: Stop containers
+        if: always()
+        run: |
+          docker compose \
+            --env-file .env.docker \
+            down -v
