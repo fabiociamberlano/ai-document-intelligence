@@ -14,3 +14,9 @@ class DocumentTooLargeError(
     Exception
 ):
     pass
+
+
+class AIServiceError(
+    Exception
+):
+    pass

@@ -54,6 +54,8 @@ class Settings(BaseSettings):
 
     rag_top_k: int = 5
 
+    log_level: str = "INFO"
+
     @property
     def max_upload_size_bytes(
         self,

@@ -8,10 +8,25 @@ from transformers import (
 )
 
 from app.core.config import settings
+from app.core.logging import get_logger
+from app.exceptions import (
+    AIServiceError,
+)
+
+
+logger = get_logger(
+    "app.ai.llm"
+)
 
 
 @lru_cache
 def get_llm_components():
+
+    logger.info(
+        "loading_llm model=%s device=%s",
+        settings.llm_model,
+        settings.llm_device,
+    )
 
     tokenizer = (
         AutoTokenizer.from_pretrained(
@@ -32,6 +47,11 @@ def get_llm_components():
     )
 
     model.eval()
+
+    logger.info(
+        "llm_loaded model=%s",
+        settings.llm_model,
+    )
 
     return tokenizer, model
 
@@ -111,8 +131,24 @@ async def generate_text(
     user_prompt: str,
 ) -> str:
 
-    return await asyncio.to_thread(
-        _generate_text,
-        system_prompt,
-        user_prompt,
-    )
+    try:
+
+        return await asyncio.to_thread(
+            _generate_text,
+            system_prompt,
+            user_prompt,
+        )
+
+    except Exception as error:
+
+        logger.exception(
+            "llm_generation_failed"
+        )
+
+        raise AIServiceError(
+            (
+                "The local language model "
+                "could not generate "
+                "a response."
+            )
+        ) from error
